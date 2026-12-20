@@ -40,6 +40,8 @@ h2{font-size:20px;margin:10px 0 8px;font-weight:600;text-wrap:balance}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:18px;background:var(--surface);border:2px solid var(--line);box-shadow:0 3px 0 var(--line);font-weight:700;font-size:15px}
 .chip.on{background:#ffe27a;border-color:#ffc400;color:var(--plum)}
 .chip.cloud.on{background:#cfd8f6;border-color:#9fb1ea}
+.chip.period{background:#ffe0ec;border-color:#ffb3cf;color:var(--plum)}
+.tile.paused{background:#fff0f6;opacity:.7}
 .chip.away{background:#d3f9e8;border-color:#63e6be;color:var(--plum)}
 .week{display:grid;grid-template-columns:32px repeat(7,1fr) 32px;gap:4px;align-items:center;margin:8px 0 12px}
 .week .nav{height:32px;border-radius:50%;font-size:20px;color:var(--muted)}
@@ -208,22 +210,24 @@ function okColor(c){return /^#[0-9a-f]{6}$/i.test(c)?c:PAL[0]}
 /* ---------- data ---------- */
 function defaults(){
   var t=today();
-  function H(id,name,emoji,color,goal,x){return Object.assign({id:id,name:name,emoji:emoji,color:color,goal:goal,active:true,since:t,sun:false},x||{})}
+  function H(id,name,emoji,color,goal,x){return Object.assign({id:id,name:name,emoji:emoji,color:color,goal:goal,active:true,since:t,sun:false,pp:false},x||{})}
   return {v:1,created:t,habits:[
-    H('walk-b','Walk after breakfast','🥐',PAL[0],7),H('walk-l','Walk after lunch','🥗',PAL[1],7),H('walk-d','Walk after dinner','🍝',PAL[2],7),
-    H('sun','Sit in the sun, 30 min','☀️',PAL[3],7,{sun:true}),H('steps','10k steps','👟',PAL[4],7),H('creatine','Creatine','⚡',PAL[5],7),
-    H('collagen','Collagen','✨',PAL[6],7),H('supps','Supplements','💊',PAL[7],7),H('gym','Gym','🏋️',PAL[8],4),
+    H('walk-b','Walk after breakfast','🥐',PAL[0],7,{pp:true}),H('walk-l','Walk after lunch','🥗',PAL[1],7,{pp:true}),H('walk-d','Walk after dinner','🍝',PAL[2],7,{pp:true}),
+    H('sun','Sit in the sun, 30 min','☀️',PAL[3],7,{sun:true}),H('steps','10k steps','👟',PAL[4],7,{pp:true}),H('creatine','Creatine','⚡',PAL[5],7),
+    H('collagen','Collagen','✨',PAL[6],7),H('supps','Supplements','💊',PAL[7],7),H('gym','Gym','🏋️',PAL[8],4,{pp:true}),
     H('shower','Shower','🚿',PAL[9],3),H('article','Read a new article','📰',PAL[10],7),H('rlt','Red light therapy','🔴',PAL[11],3)
-  ],away:[],places:[{from:t,place:'Hornsey'}],cele:{w:{},m:{}},geo:{}};
+  ],away:[],period:[],places:[{from:t,place:'Hornsey'}],cele:{w:{},m:{}},geo:{}};
 }
+function ppDefault(h){return ['walk-b','walk-l','walk-d','steps','gym'].indexOf(h.id)>=0||(/call/i.test(h.name||'')&&/parent|g2/i.test(h.name||''))}
 function normalize(s){
   var d=defaults();
   if(!s||typeof s!=='object') return d;
   var o={v:1,created:typeof s.created==='string'?s.created:d.created};
   o.habits=(Array.isArray(s.habits)?s.habits:d.habits).map(function(h,i){return {
     id:String(h.id||('h'+i)),name:String(h.name||'Habit').slice(0,60),emoji:String(h.emoji||'🌟').slice(0,8),color:okColor(newTone(h.color)),
-    goal:Math.min(7,Math.max(1,parseInt(h.goal,10)||7)),active:h.active!==false,since:typeof h.since==='string'?h.since:o.created,sun:!!h.sun}});
+    goal:Math.min(7,Math.max(1,parseInt(h.goal,10)||7)),active:h.active!==false,since:typeof h.since==='string'?h.since:o.created,sun:!!h.sun,pp:h.pp===undefined?ppDefault(h):!!h.pp}});
   o.away=(Array.isArray(s.away)?s.away:[]).filter(function(a){return a&&a.from&&a.to}).map(function(a){return {from:a.from,to:a.to,label:String(a.label||'Away').slice(0,40)}});
+  o.period=(Array.isArray(s.period)?s.period:[]).filter(function(a){return a&&a.from&&a.to}).map(function(a){return {from:a.from,to:a.to}});
   o.places=(Array.isArray(s.places)&&s.places.length?s.places:d.places).filter(function(p){return p&&p.from&&p.place}).map(function(p){return {from:p.from,place:String(p.place).slice(0,60)}});
   if(!o.places.length)o.places=d.places;
   o.geo={};
@@ -329,9 +333,10 @@ function toggle(d,id){
 }
 function activeHabits(){return S.habits.filter(function(h){return h.active})}
 function awayOn(d){for(var i=0;i<S.away.length;i++){var a=S.away[i];if(a.from<=d&&d<=a.to)return a}return null}
+function periodOn(d){for(var i=0;i<S.period.length;i++){var a=S.period[i];if(a.from<=d&&d<=a.to)return a}return null}
 function placeOn(d){var p=S.places.slice().sort(function(a,b){return a.from<b.from?-1:a.from>b.from?1:0});var r=p[0].place;for(var i=0;i<p.length;i++){if(p[i].from<=d)r=p[i].place}return r}
 function frac(d){var act=activeHabits();if(!act.length)return 0;var n=act.filter(function(h){return isTicked(d,h.id)}).length;return Math.round(n/act.length*100)}
-function excluded(h,d,on){return !!awayOn(d)||d<h.since||(h.sun&&getSky(d)==='cloud'&&!on)}
+function excluded(h,d,on){return !!awayOn(d)||(h.pp&&!!periodOn(d))||d<h.since||(h.sun&&getSky(d)==='cloud'&&!on)}
 function weekDone(d){var n=0,ok=true;activeHabits().forEach(function(h){var w=weekInfo(h,d);if(w.eff===0)return;n++;if(w.ticks<w.eff)ok=false});return n>0&&ok}
 function monthStatus(k){
   var last=k+'-'+pad(dim(k)),c=0,m=0,ended=last<today();
@@ -349,9 +354,9 @@ function monthStat(h,k){
   if(start>end)return null;
   var elig=0,ticks=0,bonus=0,sunOut=0,caught=0;
   for(var d=start;d<=end;d=addDays(d,1)){
-    var on=isTicked(d,h.id),aw=!!awayOn(d),cl=h.sun&&getSky(d)==='cloud'&&!on;
+    var on=isTicked(d,h.id),aw=!!awayOn(d),pr=!!(h.pp&&periodOn(d)),cl=h.sun&&getSky(d)==='cloud'&&!on;
     if(h.sun&&!aw&&(getSky(d)==='sun'||on)){sunOut++;if(on)caught++}
-    if(aw||cl){if(on)bonus++;continue}
+    if(aw||pr||cl){if(on)bonus++;continue}
     elig++;if(on)ticks++;
   }
   return {elig:elig,ticks:ticks,bonus:bonus,avg:elig?ticks/elig*7:null,sunOut:sunOut,caught:caught};
@@ -442,7 +447,7 @@ function checkMonthCele(){
 function vToday(){
   var d=ui.sel,t=today(),fut=d>t,act=activeHabits();
   var done=act.filter(function(h){return isTicked(d,h.id)}).length;
-  var aw=awayOn(d),sky=getSky(d);
+  var aw=awayOn(d),pr=!!periodOn(d),sky=getSky(d);
   var ws=mondayOf(d),w='<div class="week"><button class="nav" data-act="wk" data-n="-7" aria-label="Previous week">‹</button>';
   for(var i=0;i<7;i++){
     var x=addDays(ws,i);
@@ -452,16 +457,18 @@ function vToday(){
   var h='<h2>'+(d===t?'Today, ':'')+esc(longDate(d))+'</h2>';
   h+='<div class="chips"><button class="chip" data-act="places">📍 '+esc(placeOn(d))+'</button>';
   h+=aw?'<button class="chip away" data-act="away">🧳 '+esc(aw.label)+'</button>':'<button class="chip" data-act="away">🧳 Mark away</button>';
+  h+=pr?'<button class="chip period" data-act="period">🌸 Period day</button>':'<button class="chip" data-act="period">🌸 Mark period</button>';
   h+='</div>'+w;
   h+='<div class="prog"><span aria-hidden="true">⚡</span><div class="bar"><i style="width:'+(act.length?done/act.length*100:0)+'%"></i></div><span>'+done+' / '+act.length+'</span></div>';
   if(weekDone(d))h+='<button class="rew" data-act="cheer" data-kind="week"><span class="rp">'+pip('week')+'</span><span><b>Week complete!</b><br>Puchchi is purring with pride. Tap to cheer again.</span></button>';
   if(aw)h+='<p class="note">Away days stay out of your averages. Anything you tick is a bonus.</p>';
+  if(pr)h+='<p class="note">Be gentle with yourself today. Habits with the 🌸 pause switch stay out of your goals and averages, and anything you tick is a bonus.</p>';
   if(fut)h+='<p class="note">This day has not happened yet.</p>';
   h+='<div class="grid">';
   act.forEach(function(x){
-    var on=isTicked(d,x.id),wi=weekInfo(x,d);
-    var pill=wi.eff===0?'resting this week':(wi.ticks>=wi.eff?'⭐ ':'')+wi.ticks+' / '+wi.eff+' this week';
-    h+='<button class="tile'+(on?' on':'')+'" data-act="tile" data-id="'+esc(x.id)+'" style="--c:'+okColor(x.color)+'" aria-pressed="'+on+'"'+(fut?' disabled':'')+'><span class="chk">✓</span><span class="emo">'+esc(x.emoji)+'</span><span class="nm">'+esc(x.name)+'</span><span class="wk">'+pill+'</span></button>';
+    var on=isTicked(d,x.id),wi=weekInfo(x,d),pz=!!(x.pp&&pr&&!on);
+    var pill=pz?'🌸 paused today':wi.eff===0?'resting this week':(wi.ticks>=wi.eff?'⭐ ':'')+wi.ticks+' / '+wi.eff+' this week';
+    h+='<button class="tile'+(on?' on':'')+(pz?' paused':'')+'" data-act="tile" data-id="'+esc(x.id)+'" style="--c:'+okColor(x.color)+'" aria-pressed="'+on+'"'+(fut?' disabled':'')+'><span class="chk">✓</span><span class="emo">'+esc(x.emoji)+'</span><span class="nm">'+esc(x.name)+'</span><span class="wk">'+pill+'</span></button>';
   });
   h+='</div>';
   if(S.habits.some(function(x){return x.active&&x.sun})){
@@ -476,9 +483,9 @@ function vMonth(){
   for(var i=0;i<lead;i++)h+='<div></div>';
   for(var d=1;d<=n;d++){
     var ds=k+'-'+pad(d),fut=ds>t;
-    h+='<button class="cell'+(ds===ui.sel?' sel':'')+(ds===t?' td':'')+(fut?' fut':'')+'" data-act="pick" data-d="'+ds+'" style="--p:'+(fut?0:frac(ds))+'" aria-label="'+esc(longDate(ds))+'"><span>'+d+'</span>'+(awayOn(ds)?'<small>🧳</small>':'')+(getSky(ds)==='sun'?'<small class="l">☀️</small>':'')+'</button>';
+    h+='<button class="cell'+(ds===ui.sel?' sel':'')+(ds===t?' td':'')+(fut?' fut':'')+'" data-act="pick" data-d="'+ds+'" style="--p:'+(fut?0:frac(ds))+'" aria-label="'+esc(longDate(ds))+'"><span>'+d+'</span>'+(awayOn(ds)?'<small>🧳</small>':(periodOn(ds)?'<small>🌸</small>':''))+(getSky(ds)==='sun'?'<small class="l">☀️</small>':'')+'</button>';
   }
-  h+='</div><p class="note">The ring fills as you tick habits. 🧳 is an away day and ☀️ is a day the sun came out. Tap a day to open it.</p>';
+  h+='</div><p class="note">The ring fills as you tick habits. 🧳 is an away day, 🌸 is a period day and ☀️ is a day the sun came out. Tap a day to open it.</p>';
   return h;
 }
 function vStats(){
@@ -487,11 +494,11 @@ function vStats(){
   act.forEach(function(x){
     var m=monthStat(x,k);
     rows+='<div class="srow" style="--c:'+okColor(x.color)+'"><div class="shead"><span class="semo">'+esc(x.emoji)+'</span><b>'+esc(x.name)+'</b><span class="goal">Goal '+x.goal+' a week</span></div>';
-    if(!m||!m.elig){rows+='<p class="note" style="margin:0">'+(m?'All of these days were away days.':'Nothing to measure yet this month.')+'</p></div>';if(m)total+=0;return}
+    if(!m||!m.elig){rows+='<p class="note" style="margin:0">'+(m?'All of these days were away or paused days.':'Nothing to measure yet this month.')+'</p></div>';if(m)total+=0;return}
     counted++;total+=m.ticks+m.bonus;
     var ok=m.avg>=x.goal;if(ok)met++;
     rows+='<div class="bar"><i style="width:'+Math.min(100,m.avg/x.goal*100)+'%"></i></div><div class="snum"><strong>'+(ok?'⭐ ':'')+fmt(Math.round(m.avg*10)/10)+'</strong> days a week on average <small>(ticked '+m.ticks+' of '+m.elig+' days)</small></div>';
-    if(m.bonus)rows+='<div class="note">Plus '+m.bonus+' bonus tick'+(m.bonus>1?'s':'')+' on away days</div>';
+    if(m.bonus)rows+='<div class="note">Plus '+m.bonus+' bonus tick'+(m.bonus>1?'s':'')+' on away or period days</div>';
     if(x.sun)rows+='<div class="note">☀️ The sun came out on '+m.sunOut+' day'+(m.sunOut===1?'':'s')+' and you caught it on '+m.caught+'.</div>';
     rows+='</div>';
   });
@@ -511,7 +518,7 @@ function vMe(){
   h+='<h2>Resting shelf</h2><p class="sub">Habits you have paused. Their history stays safe.</p><div class="list">';
   if(!rest.length)h+='<p class="note">Nothing resting yet. Great for habits that start when work does.</p>';
   rest.forEach(function(x){h+='<button class="item" data-act="edit" data-id="'+esc(x.id)+'"><span class="semo">'+esc(x.emoji)+'</span><span class="t">'+esc(x.name)+'<small>resting</small></span><span aria-hidden="true">✎</span></button>'});
-  h+='</div><h2>Places and trips</h2><div class="row"><button class="btn alt" data-act="places">📍 Places</button><button class="btn alt" data-act="away">🧳 Away days</button></div>';
+  h+='</div><h2>Places and trips</h2><div class="row"><button class="btn alt" data-act="places">📍 Places</button><button class="btn alt" data-act="away">🧳 Away days</button><button class="btn alt" data-act="period">🌸 Period days</button></div>';
   h+='<h2>Meet your cheer squad</h2><p class="sub">Puchchi cheers when you finish a week and Tashi when you finish a month. Here is a preview.</p><div class="row"><button class="btn alt" data-act="cheer" data-kind="week">Week cheer</button><button class="btn alt" data-act="cheer" data-kind="month" data-k="'+today().slice(0,7)+'">Month cheer</button></div>';
   h+='<h2>Backup</h2><p class="sub">Save a backup now and then. If you change phone, load it back in.</p><div class="row"><button class="btn" data-act="export">Save backup file</button><button class="btn alt" data-act="copy">Copy backup text</button><button class="btn alt" data-act="loadfile">Load backup file</button></div>';
   h+='<label for="paste">Or paste backup text here</label><textarea id="paste" placeholder="Paste backup text"></textarea><div class="row"><button class="btn alt" data-act="restore" id="restoreBtn">Restore from text</button></div><p class="err" id="bkmsg" role="status"></p>';
@@ -530,12 +537,17 @@ function render(){
 /* ---------- sheets ---------- */
 function openSheet(html){$('#panel').innerHTML=html;$('#sheet').hidden=false;var f=$('#panel input[type=text],#panel input[type=date]');if(f&&!/^\d/.test(f.value||''))try{f.focus()}catch(e){}}
 function closeSheet(){$('#sheet').hidden=true;$('#panel').innerHTML=''}
+function sheetPeriod(){
+  var list=S.period.slice().sort(function(a,b){return a.from<b.from?1:-1}),l='';
+  list.forEach(function(a){l+='<div class="item"><span class="semo">🌸</span><span class="t">Period<small>'+esc(shortDate(a.from))+(a.to!==a.from?' to '+esc(shortDate(a.to)):'')+'</small></span><button class="btn alt" data-act="prdel" data-i="'+S.period.indexOf(a)+'" aria-label="Remove period days">Remove</button></div>'});
+  openSheet('<h3>Period days</h3><p class="sub">Habits with the 🌸 pause switch on stay out of your goals and averages on these days. Anything you tick anyway is a bonus. You can add past days too.</p><label for="prf">From</label><input type="date" id="prf" value="'+ui.sel+'"><label for="prt">To</label><input type="date" id="prt" value="'+ui.sel+'"><p class="err" id="prerr" role="alert"></p><div class="row"><button class="btn" data-act="pradd">Add period days</button><button class="btn alt" data-act="close">Done</button></div><div class="list">'+l+'</div><p class="note">To choose which habits pause, open a habit with its edit button and use the 🌸 switch.</p>');
+}
 function sheetHabit(id){
   var ex=id?S.habits.filter(function(x){return x.id===id})[0]:null;
-  var h=ex?Object.assign({},ex):{id:'h'+Date.now().toString(36),name:'',emoji:'🌟',color:PAL[S.habits.length%PAL.length],goal:7,active:true,since:today(),sun:false};
+  var h=ex?Object.assign({},ex):{id:'h'+Date.now().toString(36),name:'',emoji:'🌟',color:PAL[S.habits.length%PAL.length],goal:7,active:true,since:today(),sun:false,pp:false};
   var full=activeHabits().length>=CAP&&(!ex||!ex.active);
   var sw='';PAL.forEach(function(c){sw+='<button class="sw" data-act="sw" data-c="'+c+'" style="--c:'+c+'" aria-label="Colour '+c+'" aria-pressed="'+(c.toLowerCase()===h.color.toLowerCase())+'"></button>'});
-  openSheet('<h3>'+(ex?'Edit habit':'New habit')+'</h3><label for="hn">Name</label><input type="text" id="hn" maxlength="60" value="'+esc(h.name)+'"><label for="he">Sticker (an emoji)</label><input type="text" id="he" maxlength="8" value="'+esc(h.emoji)+'"><label>Days a week I am aiming for</label><div class="step"><button data-act="gstep" data-n="-1" aria-label="Fewer days">−</button><b id="gv">'+h.goal+'</b><button data-act="gstep" data-n="1" aria-label="More days">+</button></div><label>Colour</label><div class="sws">'+sw+'</div><label for="hs">Counting from</label><input type="date" id="hs" value="'+esc(h.since)+'"><label class="chk2"><input type="checkbox" id="hsun"'+(h.sun?' checked':'')+'>This is my sun habit (no-sun days do not count against it)</label><label class="chk2"><input type="checkbox" id="hr"'+((!h.active||full)?' checked':'')+(full?' disabled':'')+'>Put on the resting shelf</label>'+(full?'<p class="note">All '+CAP+' slots are in use, so this one rests until you free a slot.</p>':'')+'<p class="err" id="herr" role="alert"></p><div class="row"><button class="btn" data-act="hsave" data-id="'+(ex?esc(ex.id):'')+'">Save</button><button class="btn alt" data-act="close">Cancel</button>'+(ex?'<button class="btn danger" data-act="hdel" data-id="'+esc(ex.id)+'">Delete</button>':'')+'</div>');
+  openSheet('<h3>'+(ex?'Edit habit':'New habit')+'</h3><label for="hn">Name</label><input type="text" id="hn" maxlength="60" value="'+esc(h.name)+'"><label for="he">Sticker (an emoji)</label><input type="text" id="he" maxlength="8" value="'+esc(h.emoji)+'"><label>Days a week I am aiming for</label><div class="step"><button data-act="gstep" data-n="-1" aria-label="Fewer days">−</button><b id="gv">'+h.goal+'</b><button data-act="gstep" data-n="1" aria-label="More days">+</button></div><label>Colour</label><div class="sws">'+sw+'</div><label for="hs">Counting from</label><input type="date" id="hs" value="'+esc(h.since)+'"><label class="chk2"><input type="checkbox" id="hsun"'+(h.sun?' checked':'')+'>This is my sun habit (no-sun days do not count against it)</label><label class="chk2"><input type="checkbox" id="hpp"'+(h.pp?' checked':'')+'>🌸 Pause on period days</label><label class="chk2"><input type="checkbox" id="hr"'+((!h.active||full)?' checked':'')+(full?' disabled':'')+'>Put on the resting shelf</label>'+(full?'<p class="note">All '+CAP+' slots are in use, so this one rests until you free a slot.</p>':'')+'<p class="err" id="herr" role="alert"></p><div class="row"><button class="btn" data-act="hsave" data-id="'+(ex?esc(ex.id):'')+'">Save</button><button class="btn alt" data-act="close">Cancel</button>'+(ex?'<button class="btn danger" data-act="hdel" data-id="'+esc(ex.id)+'">Delete</button>':'')+'</div>');
   $('#panel').dataset.goal=h.goal;$('#panel').dataset.color=h.color;$('#panel').dataset.newid=h.id;
 }
 function sheetAway(){
@@ -602,6 +614,7 @@ function act(a,el){
   case 'snav':ui.smon=addMonths(ui.smon,parseInt(d.n,10));pullMonth(ui.smon).then(render);render();break;
   case 'places':sheetPlaces();break;
   case 'away':sheetAway();break;
+  case 'period':sheetPeriod();break;
   case 'edit':sheetHabit(d.id);break;
   case 'add':sheetHabit(null);break;
   case 'export':
@@ -639,7 +652,7 @@ function sheetAct(a,el){
     if(!name){err.textContent='Give it a name first.';return}
     var rest=$('#hr').checked;
     if(!rest&&activeHabits().filter(function(x){return x.id!==d.id}).length>=CAP){err.textContent='All '+CAP+' slots are in use. Rest one first.';return}
-    var obj={id:d.id||p.dataset.newid,name:name,emoji:($('#he').value.trim()||'🌟'),color:okColor(p.dataset.color),goal:parseInt(p.dataset.goal,10),active:!rest,since:$('#hs').value||today(),sun:$('#hsun').checked};
+    var obj={id:d.id||p.dataset.newid,name:name,emoji:($('#he').value.trim()||'🌟'),color:okColor(p.dataset.color),goal:parseInt(p.dataset.goal,10),active:!rest,since:$('#hs').value||today(),sun:$('#hsun').checked,pp:$('#hpp').checked};
     var i=S.habits.map(function(x){return x.id}).indexOf(obj.id);
     if(i>=0)S.habits[i]=obj;else S.habits.push(obj);
     save('settings');settingsPushed=true;closeSheet();render();toast('Saved');break}
@@ -653,6 +666,12 @@ function sheetAct(a,el){
     if(t<f){e.textContent='The end date is before the start date.';return}
     S.away.push({from:f,to:t,label:l});save('settings');sheetAway();render();break}
   case 'adel':S.away.splice(parseInt(d.i,10),1);save('settings');sheetAway();break;
+  case 'pradd':{
+    var pf2=$('#prf').value,pt2=$('#prt').value,pe2=$('#prerr');
+    if(!pf2||!pt2){pe2.textContent='Pick both dates.';return}
+    if(pt2<pf2){pe2.textContent='The end date is before the start date.';return}
+    S.period.push({from:pf2,to:pt2});save('settings');sheetPeriod();render();break}
+  case 'prdel':S.period.splice(parseInt(d.i,10),1);save('settings');sheetPeriod();render();break;
   case 'padd':{
     var n=$('#pn').value.trim(),pf=$('#pf').value,pt=$('#pt').value,pe=$('#perr');
     if(!n||!pf){pe.textContent='Type a place and pick the first day.';return}
